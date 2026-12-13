@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { IconLogout, Logo } from './components/icons'
 import Layout from './components/Layout'
 import { Field, Spinner, useToast } from './components/ui'
@@ -7,6 +7,7 @@ import { useAuth } from './lib/auth'
 import { errMsg, isConfigured, supabase } from './lib/supabase'
 import { emailToUsername } from './lib/username'
 import Dashboard from './pages/Dashboard'
+import Install from './pages/Install'
 import Inventory from './pages/Inventory'
 import Login from './pages/Login'
 import NewVisit from './pages/NewVisit'
@@ -20,6 +21,10 @@ import Visits from './pages/Visits'
 
 export default function App() {
   const { session, profile, loading, isOwner, signOut, recovering } = useAuth()
+  const { pathname } = useLocation()
+
+  // Public install page: works before login and without a database connection.
+  if (pathname === '/install') return <Install />
 
   if (!isConfigured) {
     return (

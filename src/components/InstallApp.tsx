@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { IconDownload } from './icons'
+import InstallGuide from './InstallGuide'
 import { Modal } from './ui'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -8,16 +9,19 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 let deferred: BeforeInstallPromptEvent | null = null
+let justInstalled = false
 const listeners = new Set<() => void>()
+const notify = () => listeners.forEach((l) => l())
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault()
     deferred = e as BeforeInstallPromptEvent
-    listeners.forEach((l) => l())
+    notify()
   })
   window.addEventListener('appinstalled', () => {
     deferred = null
-    listeners.forEach((l) => l())
+    justInstalled = true
+    notify()
   })
 }
 
@@ -26,12 +30,9 @@ export function isInstalled(): boolean {
   return window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
 }
 
-const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-
-/** "Install app" button: native prompt on Android / Chrome / Edge, step-by-step help on iPhone and others. */
-export default function InstallApp({ className = 'btn', label = 'Install app' }: { className?: string; label?: string }) {
+/** Live state of the browser's own install prompt (Android Chrome / Edge / Samsung, desktop Chrome / Edge). */
+export function useInstallPrompt() {
   const [, force] = useState(0)
-  const [help, setHelp] = useState(false)
   useEffect(() => {
     const l = () => force((n) => n + 1)
     listeners.add(l)
@@ -39,18 +40,33 @@ export default function InstallApp({ className = 'btn', label = 'Install app' }:
       listeners.delete(l)
     }
   }, [])
+  return {
+    canPrompt: deferred !== null,
+    installed: isInstalled(),
+    justInstalled,
+    async prompt(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+      if (!deferred) return 'unavailable'
+      const ev = deferred
+      await ev.prompt()
+      const { outcome } = await ev.userChoice
+      deferred = null
+      if (outcome === 'accepted') justInstalled = true
+      notify()
+      return outcome
+    },
+  }
+}
 
-  if (isInstalled()) return null
+/** "Install app" button: the native prompt where the browser offers one, otherwise a guide for this exact phone and browser. */
+export default function InstallApp({ className = 'btn', label = 'Install app' }: { className?: string; label?: string }) {
+  const { canPrompt, installed, justInstalled, prompt } = useInstallPrompt()
+  const [help, setHelp] = useState(false)
+
+  if (installed || justInstalled) return null
 
   async function install() {
-    if (deferred) {
-      await deferred.prompt()
-      await deferred.userChoice
-      deferred = null
-      force((n) => n + 1)
-    } else {
-      setHelp(true)
-    }
+    if (canPrompt) await prompt()
+    else setHelp(true)
   }
 
   return (
@@ -59,22 +75,8 @@ export default function InstallApp({ className = 'btn', label = 'Install app' }:
         <IconDownload /> {label}
       </button>
       {help && (
-        <Modal title="Install Zivanta on this device" onClose={() => setHelp(false)}>
-          {isIOS() ? (
-            <ol className="stack" style={{ paddingLeft: 20, margin: 0 }}>
-              <li>Open this page in <b>Safari</b>.</li>
-              <li>Tap the <b>Share</b> button (square with an arrow) at the bottom.</li>
-              <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-              <li>Open Zivanta from the new icon on the home screen.</li>
-            </ol>
-          ) : (
-            <ol className="stack" style={{ paddingLeft: 20, margin: 0 }}>
-              <li>Open this page in <b>Chrome</b> or <b>Edge</b>.</li>
-              <li>Open the browser menu <b>⋮</b> and choose <b>Install app</b> or <b>Add to Home screen</b>.</li>
-              <li>On a computer you can also click the install icon at the right end of the address bar.</li>
-              <li>Open Zivanta from the new icon.</li>
-            </ol>
-          )}
+        <Modal title="Install Zivanta" onClose={() => setHelp(false)}>
+          <InstallGuide />
         </Modal>
       )}
     </>

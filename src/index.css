@@ -378,3 +378,13 @@ a.list-row:hover { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- install ---------- */
+.btn-lg { min-height: 50px; font-size: 16px; font-weight: 600; }
+.install-wrap { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) var(--gutter) max(20px, env(safe-area-inset-bottom)); }
+.install-card { width: min(440px, 100%); gap: 18px; }
+.install-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.install-steps li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; line-height: 1.55; }
+.install-step-n { width: 28px; height: 28px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
+.install-qr { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+@media (max-width: 480px) { .install-qr { grid-template-columns: 1fr; justify-items: start; } }
