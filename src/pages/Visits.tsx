@@ -75,7 +75,7 @@ export default function Visits() {
             {(['all', 'dental', 'derma'] as const).map((d) => (
               <button key={d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>
                 {d !== 'all' && <span className={`dot ${d}`} style={{ width: 8, height: 8, borderRadius: 9, display: 'inline-block' }} />}
-                {d === 'all' ? 'All' : d === 'dental' ? 'Dental' : 'Derma & Hair'}
+                {d === 'all' ? 'All' : d === 'dental' ? 'Dental' : 'Derma'}
               </button>
             ))}
           </div>

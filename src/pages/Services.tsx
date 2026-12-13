@@ -4,7 +4,7 @@ import { Empty, ErrorNote, Field, Loading, Modal, useToast } from '../components
 import { useAuth } from '../lib/auth'
 import { money } from '../lib/format'
 import { errMsg, supabase } from '../lib/supabase'
-import { DEPTS, type Dept, type Service } from '../lib/types'
+import { DEPTS, splitStages, type Dept, type Service, type Stage } from '../lib/types'
 
 export default function Services() {
   const { isOwner } = useAuth()
@@ -84,6 +84,7 @@ export default function Services() {
                   <tr key={s.id} style={!s.active ? { opacity: 0.55 } : undefined}>
                     <td>
                       <div className="primary">{s.name}</div>
+                      {s.sittings > 1 && <span className="badge neutral" title={(s.stages ?? []).map((x) => `${x.name} ${money(x.price)}`).join(' · ')}>{s.sittings} sittings</span>}
                       {!s.active && <span className="badge neutral">Hidden</span>}
                       <div className="tiny faint show-sm">{s.category}</div>
                     </td>
@@ -124,13 +125,42 @@ function ServiceModal({ service, dept, categories, onClose, onSaved }: { service
     rate: service?.rate?.toString() ?? '',
     active: service?.active ?? true,
   })
+  const [multi, setMulti] = useState((service?.sittings ?? 1) > 1)
+  const [stages, setStages] = useState<Stage[]>(() =>
+    service && service.sittings > 1 ? (service.stages?.length ? service.stages : splitStages(Number(service.rate) || 0, service.sittings)) : [],
+  )
   const [busy, setBusy] = useState(false)
+  const stageTotal = stages.reduce((a, x) => a + (Number(x.price) || 0), 0)
+
+  function turnMulti(on: boolean) {
+    setMulti(on)
+    if (on && stages.length < 2) setStages(splitStages(Number(f.rate) || 0, 3))
+    if (!on) setF({ ...f, rate: String(stageTotal || f.rate) })
+  }
+  function setCount(n: number) {
+    const count = Math.min(Math.max(n, 2), 30)
+    const names = stages.map((x) => x.name)
+    setStages(splitStages(stageTotal, count, names.slice(0, count)))
+  }
+  function setStage(i: number, patch: Partial<Stage>) {
+    setStages(stages.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  }
 
   async function save() {
     if (!f.name.trim()) return toast('Service name is required', true)
-    if (f.rate === '' || Number(f.rate) < 0) return toast('Enter a valid rate', true)
+    if (!multi && (f.rate === '' || Number(f.rate) < 0)) return toast('Enter a valid rate', true)
+    if (multi && stages.some((x) => !x.name.trim() || Number(x.price) < 0)) return toast('Give every sitting a name and a price', true)
     setBusy(true)
-    const payload = { dept: f.dept, name: f.name.trim(), category: f.category.trim() || null, rate: Number(f.rate), active: f.active }
+    const clean = stages.map((x) => ({ name: x.name.trim(), price: Number(x.price) || 0 }))
+    const payload = {
+      dept: f.dept,
+      name: f.name.trim(),
+      category: f.category.trim() || null,
+      rate: multi ? stageTotal : Number(f.rate),
+      sittings: multi ? clean.length : 1,
+      stages: multi ? clean : [],
+      active: f.active,
+    }
     const { error } = service
       ? await supabase.from('services').update(payload).eq('id', service.id)
       : await supabase.from('services').insert(payload)
@@ -177,9 +207,42 @@ function ServiceModal({ service, dept, categories, onClose, onSaved }: { service
           <input className="input" list="svc-cats" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} placeholder={f.dept === 'dental' ? 'e.g. Endodontics' : 'e.g. Hair'} />
           <datalist id="svc-cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         </Field>
-        <Field label="Rate (₹)" className="col-3">
-          <input className="input num" type="number" min={0} inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} />
-        </Field>
+        <div className="field col-3">
+          <span>Visits needed</span>
+          <div className="seg">
+            <button type="button" className={!multi ? 'on' : ''} onClick={() => turnMulti(false)}>Single visit</button>
+            <button type="button" className={multi ? 'on' : ''} onClick={() => turnMulti(true)}>Multiple sittings</button>
+          </div>
+        </div>
+        {!multi ? (
+          <Field label="Rate (₹)" className="col-6">
+            <input className="input num" type="number" min={0} inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} />
+          </Field>
+        ) : (
+          <div className="field col-6">
+            <span>Price breakdown</span>
+            <div className="stage-head">
+              <label className="row small" style={{ gap: 8 }}>
+                Sittings
+                <input className="input input-sm num" style={{ width: 72 }} type="number" min={2} max={30} value={stages.length} onChange={(e) => setCount(Number(e.target.value))} />
+              </label>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setStages(splitStages(stageTotal, stages.length, stages.map((x) => x.name)))}>Split total evenly</button>
+            </div>
+            <div className="stage-list">
+              {stages.map((x, i) => (
+                <div key={i} className="stage-row">
+                  <span className="install-step-n">{i + 1}</span>
+                  <input className="input input-sm" value={x.name} onChange={(e) => setStage(i, { name: e.target.value })} placeholder={`Sitting ${i + 1}`} aria-label={`Sitting ${i + 1} name`} />
+                  <input className="input input-sm num" type="number" min={0} inputMode="decimal" value={x.price} onChange={(e) => setStage(i, { price: Number(e.target.value) })} aria-label={`Sitting ${i + 1} price`} />
+                </div>
+              ))}
+            </div>
+            <div className="row between" style={{ marginTop: 4 }}>
+              <span className="small muted">Treatment total</span>
+              <b className="num" style={{ fontSize: 17 }}>{money(stageTotal)}</b>
+            </div>
+          </div>
+        )}
         <label className="row col-6 small" style={{ gap: 8, minHeight: 44 }}>
           <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />
           Show at the front desk (untick to hide without deleting)

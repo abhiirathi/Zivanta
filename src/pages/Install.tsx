@@ -63,7 +63,7 @@ export default function Install() {
           <img src="/icon-192.png" width={52} height={52} alt="" style={{ borderRadius: 13, boxShadow: 'var(--shadow)' }} />
           <div>
             <div style={{ fontWeight: 650, fontSize: 17, letterSpacing: '-0.02em' }}>Zivanta Clinic</div>
-            <div className="small muted">Dental · Derma · Hair</div>
+            <div className="small muted">Dental · Derma</div>
           </div>
         </div>
         <div>

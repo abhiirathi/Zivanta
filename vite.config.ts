@@ -91,7 +91,7 @@ export default defineConfig({
         id: '/',
         name: 'Zivanta Clinic',
         short_name: 'Zivanta',
-        description: 'Zivanta dental, derma and hair clinic: patients, billing, inventory and daily statistics.',
+        description: 'Zivanta dental and derma clinic: patients, billing, inventory and daily statistics.',
         start_url: '/dashboard',
         scope: '/',
         display: 'standalone',

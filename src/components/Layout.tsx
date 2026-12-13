@@ -27,7 +27,7 @@ export default function Layout() {
           <Logo />
           <div>
             <div className="brand-name">Zivanta</div>
-            <div className="brand-sub">Dental · Derma · Hair</div>
+            <div className="brand-sub">Dental · Derma</div>
           </div>
         </Link>
         {isOwner && (

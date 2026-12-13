@@ -476,3 +476,54 @@ button.chip { border: 0; cursor: pointer; min-height: 32px; padding: 0 12px; fon
 @media (max-width: 860px) { .filters > * { flex: 0 0 auto; } }
 .grow-search { flex: 1 1 200px; }
 @media (max-width: 860px) { .filters > .grow-search { flex: 0 0 auto; } }
+
+/* price breakdown (multi-sitting services and plans) */
+.stage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stage-list { display: grid; gap: 8px; }
+.stage-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 120px; gap: 8px; align-items: center; }
+
+/* ---------- treatment plans ---------- */
+.pay-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pay-choice button { text-align: left; padding: 12px 14px; border: 1.5px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s, background .15s; }
+.pay-choice button:hover { border-color: var(--ink-3); }
+.pay-choice button.on { border-color: var(--brand); background: var(--brand-soft); }
+.pay-choice strong { font-weight: 600; }
+.pay-choice small { color: var(--ink-2); font-size: 12.5px; line-height: 1.35; }
+.plan-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
+.plan-progress { height: 6px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.plan-progress span { display: block; height: 100%; background: var(--brand); border-radius: 3px; }
+.plan-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.plan-figs dt { font-size: 11.5px; color: var(--ink-3); }
+.plan-figs dd { margin: 1px 0 0; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.aside .plan-figs, .split > aside .plan-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sit-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sit-steps li { display: flex; gap: 10px; align-items: center; }
+.sit-dot { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font-size: 12px; font-weight: 650; color: var(--ink-3); flex: none; background: var(--surface); }
+.sit-dot svg { width: 14px; height: 14px; }
+.sit-steps li.done .sit-dot { background: var(--brand); border-color: var(--brand); color: #fff; }
+.sit-text { display: flex; flex-direction: column; min-width: 0; }
+.sit-name { font-weight: 550; font-size: 14px; }
+.mini-ledger { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.mini-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.mini-row:last-child { border-bottom: 0; }
+.ledger-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.ledger-sum > div { padding: 12px 20px; display: flex; flex-direction: column; gap: 2px; }
+.ledger-sum > div + div { border-left: 1px solid var(--line); }
+.ledger-sum span { font-size: 12px; color: var(--ink-3); }
+.ledger-sum b { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.receipt-plans { margin-top: 14px; padding: 10px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 12.5px; display: grid; gap: 4px; }
+.receipt-next { margin-top: 10px; font-size: 13px; }
+.follow-row { gap: 10px; }
+@media (max-width: 860px) {
+  .pay-choice { grid-template-columns: 1fr; }
+  .plan-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ledger-sum > div { padding: 10px 12px; }
+  .ledger-sum b { font-size: 15px; }
+  .table.ledger td:nth-child(2) { min-width: 140px; }
+  .follow-row { flex-wrap: wrap; }
+  .follow-row > .row { width: 100%; justify-content: flex-end; }
+  .stage-row { grid-template-columns: 26px minmax(0, 1fr) 96px; }
+}
+@media print { .receipt-plans { border-color: #999; } }
+.split > * { min-width: 0; }
+@media (max-width: 860px) { .t.ledger td, .t.ledger th { padding: 10px 10px; } }

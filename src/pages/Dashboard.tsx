@@ -10,7 +10,7 @@ import { deptName, type Dept, type Visit } from '../lib/types'
 
 interface Stats {
   range: { from: string; to: string; days: number; prev_from: string; prev_to: string }
-  summary: { visits: number; patients: number; new_patients: number; revenue: number; collected: number; pending: number; consultation: number; services: number; products: number; discount: number; avg_bill: number }
+  summary: { visits: number; patients: number; new_patients: number; revenue: number; collected: number; pending: number; plan_collected: number; plan_outstanding: number; active_plans: number; consultation: number; services: number; products: number; discount: number; avg_bill: number }
   previous: { visits: number; revenue: number }
   by_dept: { dept: Dept; name: string; visits: number; revenue: number; services: number; products: number }[]
   daily: { day: string; dental_visits: number; derma_visits: number; dental_revenue: number; derma_revenue: number }[]
@@ -102,7 +102,7 @@ export default function Dashboard() {
   const series = useMemo(() => {
     const all = [
       { key: 'dental', label: 'Dental', color: COLORS.dental },
-      { key: 'derma', label: 'Derma & Hair', color: COLORS.derma },
+      { key: 'derma', label: 'Derma', color: COLORS.derma },
     ]
     return dept === 'all' ? all : all.filter((s) => s.key === dept)
   }, [dept])
@@ -179,7 +179,7 @@ export default function Dashboard() {
           {(['all', 'dental', 'derma'] as const).map((d) => (
             <button key={d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>
               {d !== 'all' && <span className={`dot ${d}`} style={{ width: 8, height: 8, borderRadius: 9, display: 'inline-block' }} />}
-              {d === 'all' ? 'All' : d === 'dental' ? 'Dental' : 'Derma & Hair'}
+              {d === 'all' ? 'All' : d === 'dental' ? 'Dental' : 'Derma'}
             </button>
           ))}
         </div>
@@ -215,8 +215,8 @@ export default function Dashboard() {
             </div>
             <div className="card tile">
               <div className="tile-label">To collect</div>
-              <div className="tile-value" style={{ color: Number(s!.pending) > 0 ? 'var(--warn)' : undefined }}>{money(s!.pending)}</div>
-              <div className="tile-foot">{money(s!.collected)} collected</div>
+              <div className="tile-value" style={{ color: Number(s!.pending) + Number(s!.plan_outstanding ?? 0) > 0 ? 'var(--warn)' : undefined }}>{money(Number(s!.pending) + Number(s!.plan_outstanding ?? 0))}</div>
+              <div className="tile-foot">{Number(s!.plan_outstanding ?? 0) > 0 ? `${money(s!.plan_outstanding)} on ${s!.active_plans} plan${s!.active_plans === 1 ? '' : 's'}` : `${money(s!.collected)} collected`}</div>
             </div>
           </section>
 
@@ -335,7 +335,9 @@ export default function Dashboard() {
                     <dl className="kv-big">
                       <div><dt>Billed</dt><dd>{money(s!.revenue)}</dd></div>
                       <div><dt>Collected</dt><dd style={{ color: 'var(--good)' }}>{money(s!.collected)}</dd></div>
-                      <div><dt>Still to collect</dt><dd style={{ color: Number(s!.pending) > 0 ? 'var(--warn)' : undefined }}>{money(s!.pending)}</dd></div>
+                      <div><dt>Pending bills</dt><dd style={{ color: Number(s!.pending) > 0 ? 'var(--warn)' : undefined }}>{money(s!.pending)}</dd></div>
+                      <div><dt>Plan payments received</dt><dd>{money(s!.plan_collected ?? 0)}</dd></div>
+                      <div><dt>Left to pay on active plans</dt><dd style={{ color: Number(s!.plan_outstanding ?? 0) > 0 ? 'var(--warn)' : undefined }}>{money(s!.plan_outstanding ?? 0)}</dd></div>
                       <div><dt>Discounts given</dt><dd>{money(s!.discount)}</dd></div>
                     </dl>
                   </div>

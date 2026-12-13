@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { IconArrowLeft, IconBox, IconPlus, IconPrinter, IconSearch, IconTag, IconTrash } from '../components/icons'
+import { IconArrowLeft, IconBox, IconClock, IconPlus, IconPrinter, IconSearch, IconTag, IconTrash } from '../components/icons'
+import { PlanCard, RecordPlanModal, StartPlanModal } from '../components/Plans'
 import { DeptChip, ErrorNote, Field, Loading, Modal, useToast } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { fmtDate, fmtTime, money, money2, qty } from '../lib/format'
+import { addDays, fmtDate, fmtTime, money, money2, qty, todayIST } from '../lib/format'
 import { errMsg, supabase } from '../lib/supabase'
-import { PAYMENT_MODES, deptName, itemLabel, type InventoryItem, type PaymentMode, type Service, type Visit, type VisitItem } from '../lib/types'
+import { PAYMENT_MODES, deptName, itemLabel, type InventoryItem, type PaymentMode, type Plan, type PlanPayment, type PlanSitting, type Service, type Visit, type VisitItem } from '../lib/types'
 
 export default function VisitDetail() {
   const { id } = useParams()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const nav = useNavigate()
   const toast = useToast()
   const { isOwner, settings, refreshRefs } = useAuth()
@@ -18,22 +19,45 @@ export default function VisitDetail() {
   const [error, setError] = useState('')
   const [adding, setAdding] = useState<null | 'service' | 'product'>(null)
   const [editPay, setEditPay] = useState(false)
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [planPays, setPlanPays] = useState<(PlanPayment & { treatment_plans?: { name: string; payment_type: string } | null })[]>([])
+  const [doneHere, setDoneHere] = useState<(PlanSitting & { treatment_plans?: { name: string } | null })[]>([])
+  const [startPlan, setStartPlan] = useState<Service | null>(null)
+  const [recordPlan, setRecordPlan] = useState<Plan | null>(null)
 
   const load = useCallback(async () => {
-    const [v, i] = await Promise.all([
+    const [v, i, pp, ds] = await Promise.all([
       supabase.from('visits').select('*, patients(*)').eq('id', id!).maybeSingle(),
       supabase.from('visit_items').select('*').eq('visit_id', id!).order('created_at'),
+      supabase.from('plan_payments').select('*, treatment_plans(name, payment_type)').eq('visit_id', id!).order('created_at'),
+      supabase.from('plan_sittings').select('*, treatment_plans(name)').eq('done_visit_id', id!).order('seq'),
     ])
     if (v.error) setError(errMsg(v.error))
     else if (!v.data) setError('This visit was not found.')
     setVisit(v.data as Visit)
     setItems((i.data as VisitItem[]) ?? [])
+    setPlanPays((pp.data as typeof planPays) ?? [])
+    setDoneHere((ds.data as typeof doneHere) ?? [])
+    if (v.data) {
+      const { data } = await supabase.from('plan_overview').select('*').eq('patient_id', (v.data as Visit).patient_id).order('created_at', { ascending: false })
+      setPlans((data as Plan[]) ?? [])
+    }
   }, [id])
 
   useEffect(() => {
     load()
     if (params.get('new')) refreshRefs()
   }, [load, params, refreshRefs])
+
+  // coming from a new slip with a multi-sitting treatment picked: open the plan set-up straight away
+  const planParam = params.get('plan')
+  useEffect(() => {
+    if (!planParam) return
+    supabase.from('services').select('*').eq('id', planParam).maybeSingle().then(({ data }) => {
+      if (data) setStartPlan(data as Service)
+      setParams({}, { replace: true })
+    })
+  }, [planParam, setParams])
 
   async function removeItem(it: VisitItem) {
     if (!window.confirm(`Remove ${it.name} from this visit?${it.kind === 'product' ? ' Stock will be added back.' : ''}`)) return
@@ -57,6 +81,11 @@ export default function VisitDetail() {
   const pt = visit.patients!
   const services = items.filter((i) => i.kind === 'service')
   const products = items.filter((i) => i.kind === 'product')
+  const touchedIds = new Set([...planPays.map((p) => p.plan_id), ...doneHere.map((d) => d.plan_id)])
+  const shownPlans = plans.filter((p) => p.status === 'active' || touchedIds.has(p.id))
+  const openBalance = plans.filter((p) => p.status === 'active').reduce((a, p) => a + Number(p.balance), 0)
+  const planNext = plans.filter((p) => p.status === 'active' && p.next_due).map((p) => p.next_due!).sort()[0]
+  const nextVisit = [visit.follow_up_date, planNext].filter(Boolean).sort()[0] as string | undefined
 
   return (
     <>
@@ -149,6 +178,36 @@ export default function VisitDetail() {
                   </td>
                 </tr>
               ))}
+              {planPays.map((p) => {
+                const sits = doneHere.filter((d) => d.plan_id === p.plan_id).map((d) => d.name)
+                const plan = plans.find((x) => x.id === p.plan_id)
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      {p.treatment_plans?.name}
+                      <span style={{ color: '#777', fontSize: 12 }}> · {p.treatment_plans?.payment_type === 'upfront' ? 'full payment' : 'installment'}{plan && Number(plan.discount) > 0 && p.treatment_plans?.payment_type === 'upfront' ? `, ${money2(plan.discount)} discount` : ''}</span>
+                      {sits.length > 0 && <div style={{ color: '#555', fontSize: 12 }}>Done today: {sits.join(', ')}</div>}
+                    </td>
+                    <td className="num">{money2(p.amount)}</td>
+                    <td className="num">1</td>
+                    <td className="num">{money2(p.amount)}</td>
+                    <td className="no-print" />
+                  </tr>
+                )
+              })}
+              {doneHere
+                .filter((d) => !planPays.some((p) => p.plan_id === d.plan_id))
+                .map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      {d.treatment_plans?.name} <span style={{ color: '#777', fontSize: 12 }}> · {d.name} (sitting {d.seq})</span>
+                    </td>
+                    <td className="num">—</td>
+                    <td className="num">1</td>
+                    <td className="num">{money2(0)}</td>
+                    <td className="no-print" />
+                  </tr>
+                ))}
             </tbody>
           </table>
           <div className="receipt-total">
@@ -167,6 +226,16 @@ export default function VisitDetail() {
               {visit.payment_status === 'paid' ? `Paid · ${visit.payment_mode}` : 'Pending'}
             </span>
           </div>
+          {shownPlans.length > 0 && (
+            <div className="receipt-plans">
+              {shownPlans.map((p) => (
+                <div key={p.id}>
+                  <b>{p.name}</b>: {p.sittings_done} of {p.sittings_total} sittings done · paid {money2(p.paid)} of {money2(p.net)} · <b>remaining {money2(p.balance)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          {nextVisit && <div className="receipt-next">Next visit: <b>{fmtDate(nextVisit)}</b></div>}
           <div className="receipt-foot">
             <span>{settings?.receipt_footer}</span>
             <span style={{ whiteSpace: 'nowrap' }}>Signature ____________</span>
@@ -186,6 +255,12 @@ export default function VisitDetail() {
               <span className="num right">{money(visit.services_total)}</span>
               <span className="muted">Products</span>
               <span className="num right">{money(visit.products_total)}</span>
+              {Number(visit.plan_total) > 0 && (
+                <>
+                  <span className="muted">Treatment plan payments</span>
+                  <span className="num right">{money(visit.plan_total)}</span>
+                </>
+              )}
               {Number(visit.discount) > 0 && (
                 <>
                   <span className="muted">Discount</span>
@@ -211,6 +286,36 @@ export default function VisitDetail() {
                 Mark as paid ({visit.payment_mode})
               </button>
             )}
+          </div>
+
+          {shownPlans.length > 0 && (
+            <div className="card card-pad stack">
+              <div className="row between">
+                <h3>Treatment plans</h3>
+                {openBalance > 0 && <span className="badge warn">{money(openBalance)} remaining</span>}
+              </div>
+              {shownPlans.map((p) => (
+                <PlanCard
+                  key={p.id}
+                  plan={p}
+                  action={
+                    p.status === 'active' && (
+                      <button className="btn btn-sm btn-block" onClick={() => setRecordPlan(p)}>
+                        {p.next_name ? 'Record sitting or payment' : 'Take payment'}
+                      </button>
+                    )
+                  }
+                />
+              ))}
+            </div>
+          )}
+
+          <div className="card card-pad stack">
+            <div className="row between">
+              <h3>Follow-up</h3>
+              {visit.follow_up_date && <span className="badge neutral"><IconClock /> {fmtDate(visit.follow_up_date)}</span>}
+            </div>
+            <FollowUpPicker visit={visit} onSaved={load} />
           </div>
 
           <div className="card card-pad stack">
@@ -242,13 +347,28 @@ export default function VisitDetail() {
         </aside>
       </div>
 
-      {adding && <AddItemModal kind={adding} visit={visit} onClose={() => setAdding(null)} onAdded={() => { setAdding(null); load() }} />}
+      {adding && (
+        <AddItemModal
+          kind={adding}
+          visit={visit}
+          onClose={() => setAdding(null)}
+          onAdded={() => { setAdding(null); load() }}
+          onPlan={(svc) => {
+            setAdding(null)
+            const ongoing = plans.find((p) => p.status === 'active' && p.service_id === svc.id)
+            if (ongoing && window.confirm(`${svc.name} is already in progress (${ongoing.sittings_done} of ${ongoing.sittings_total} sittings, ${money(ongoing.balance)} remaining).\n\nOK: record the next sitting on that plan.\nCancel: start a new plan.`)) setRecordPlan(ongoing)
+            else setStartPlan(svc)
+          }}
+        />
+      )}
+      {startPlan && <StartPlanModal service={startPlan} visit={visit} onClose={() => setStartPlan(null)} onDone={() => { setStartPlan(null); load() }} />}
+      {recordPlan && <RecordPlanModal plan={recordPlan} visit={visit} onClose={() => setRecordPlan(null)} onDone={() => { setRecordPlan(null); load() }} />}
       {editPay && <EditVisitModal visit={visit} onClose={() => setEditPay(false)} onSaved={() => { setEditPay(false); load() }} />}
     </>
   )
 }
 
-function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'product'; visit: Visit; onClose: () => void; onAdded: () => void }) {
+function AddItemModal({ kind, visit, onClose, onAdded, onPlan }: { kind: 'service' | 'product'; visit: Visit; onClose: () => void; onAdded: () => void; onPlan: (s: Service) => void }) {
   const toast = useToast()
   const [services, setServices] = useState<Service[]>([])
   const [products, setProducts] = useState<InventoryItem[]>([])
@@ -289,6 +409,7 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
   const net = Math.round((gross - off) * 100) / 100
 
   function choose(x: Service | InventoryItem) {
+    if ('sittings' in x && x.sittings > 1) return onPlan(x)
     setSel(x)
     setRate(String('rate' in x ? x.rate : x.sale_price))
     setCount('1')
@@ -412,6 +533,7 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 550 }}>{'brand' in x ? itemLabel(x) : x.name}</div>
                     <div className="small muted">
+                      {'sittings' in x && x.sittings > 1 && <span className="badge neutral" style={{ marginRight: 6 }}>{x.sittings} sittings · plan</span>}
                       {'stock_qty' in x ? (
                         <span style={{ color: Number(x.stock_qty) <= Number(x.reorder_level) ? 'var(--bad)' : undefined }}>
                           {qty(x.stock_qty)} {x.unit} in stock
@@ -513,5 +635,46 @@ function EditVisitModal({ visit, onClose, onSaved }: { visit: Visit; onClose: ()
         </Field>
       </div>
     </Modal>
+  )
+}
+
+function FollowUpPicker({ visit, onSaved }: { visit: Visit; onSaved: () => void }) {
+  const toast = useToast()
+  const [date, setDate] = useState(visit.follow_up_date ?? '')
+  const [busy, setBusy] = useState(false)
+  async function save(value: string | null) {
+    setBusy(true)
+    const { error } = await supabase.from('visits').update({ follow_up_date: value }).eq('id', visit.id)
+    setBusy(false)
+    if (error) return toast(errMsg(error), true)
+    toast(value ? `Follow-up set for ${fmtDate(value)}` : 'Follow-up removed')
+    onSaved()
+  }
+  const quick = [
+    { label: '1 week', d: addDays(todayIST(), 7) },
+    { label: '2 weeks', d: addDays(todayIST(), 14) },
+    { label: '1 month', d: addDays(todayIST(), 30) },
+  ]
+  return (
+    <>
+      <div className="disc-quick">
+        {quick.map((q) => (
+          <button key={q.label} type="button" className={date === q.d ? 'chip on' : 'chip'} onClick={() => setDate(q.d)}>
+            {q.label}
+          </button>
+        ))}
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+        <input className="input input-sm" type="date" min={todayIST()} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Follow-up date" />
+        <button className="btn btn-sm" disabled={busy || date === (visit.follow_up_date ?? '')} onClick={() => save(date || null)}>
+          Save
+        </button>
+      </div>
+      {visit.follow_up_date && (
+        <button className="btn btn-sm btn-ghost" onClick={() => { setDate(''); save(null) }}>
+          Remove follow-up
+        </button>
+      )}
+    </>
   )
 }

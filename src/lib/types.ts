@@ -3,7 +3,7 @@ export type Role = 'owner' | 'staff'
 
 export const DEPTS: { code: Dept; name: string; short: string }[] = [
   { code: 'dental', name: 'Dental', short: 'Dental' },
-  { code: 'derma', name: 'Derma & Hair', short: 'Derma' },
+  { code: 'derma', name: 'Derma', short: 'Derma' },
 ]
 
 export const deptName = (d: Dept | null | undefined) =>
@@ -57,6 +57,8 @@ export interface Visit {
   payment_mode: PaymentMode
   payment_status: 'paid' | 'pending'
   notes: string | null
+  follow_up_date: string | null
+  plan_total: number
   patients?: Patient
 }
 
@@ -74,6 +76,11 @@ export interface VisitItem {
   created_at: string
 }
 
+export interface Stage {
+  name: string
+  price: number
+}
+
 export interface Service {
   id: string
   dept: Dept
@@ -81,6 +88,10 @@ export interface Service {
   category: string | null
   rate: number
   active: boolean
+  /** How many sittings (visits) the treatment takes. 1 = single visit. */
+  sittings: number
+  /** Price of each sitting; their sum is the rate. Empty for single-visit services. */
+  stages: Stage[]
 }
 
 export interface InventoryItem {
@@ -141,3 +152,74 @@ export interface ClinicSettings {
 
 /** "Brand Product" for bills and lists. */
 export const itemLabel = (i: { brand?: string | null; name: string }) => (i.brand ? `${i.brand} ${i.name}` : i.name)
+
+export type PaymentType = 'upfront' | 'installments'
+
+/** Row of the plan_overview view: a treatment plan with what is paid, what is left and the next sitting. */
+export interface Plan {
+  id: string
+  patient_id: string
+  dept: Dept
+  service_id: string | null
+  name: string
+  total: number
+  discount: number
+  net: number
+  payment_type: PaymentType
+  status: 'active' | 'completed' | 'cancelled'
+  started_visit_id: string | null
+  notes: string | null
+  created_at: string
+  paid: number
+  balance: number
+  sittings_total: number
+  sittings_done: number
+  next_seq: number | null
+  next_name: string | null
+  next_due: string | null
+}
+
+export interface PlanSitting {
+  id: string
+  plan_id: string
+  seq: number
+  name: string
+  price: number
+  due_date: string | null
+  done_visit_id: string | null
+  done_at: string | null
+}
+
+export interface PlanPayment {
+  id: string
+  plan_id: string
+  visit_id: string | null
+  amount: number
+  mode: PaymentMode
+  created_at: string
+  visits?: { slip_no: string; visit_date: string } | null
+}
+
+export interface FollowUp {
+  kind: 'plan' | 'visit'
+  ref_id: string
+  due_date: string
+  patient_id: string
+  dept: Dept
+  title: string
+  seq: number | null
+  sittings_total: number | null
+  balance: number | null
+  patient_name: string
+  patient_phone: string | null
+}
+
+/** Split a total into n sittings, rounding to whole rupees and putting the remainder on the first sitting. */
+export function splitStages(total: number, n: number, names?: string[]): Stage[] {
+  const count = Math.max(1, Math.floor(n))
+  const each = Math.floor(total / count)
+  return Array.from({ length: count }, (_, i) => ({
+    name: names?.[i] || `Sitting ${i + 1}`,
+    price: i === 0 ? total - each * (count - 1) : each,
+  }))
+}

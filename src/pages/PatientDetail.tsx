@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { IconArrowLeft, IconEdit, IconPlus, IconTrash } from '../components/icons'
+import { PatientLedger, PlanCard, PlanHistory } from '../components/Plans'
 import { DeptChip, ErrorNote, Field, Loading, Modal, useToast } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { fmtDate, money } from '../lib/format'
 import { errMsg, supabase } from '../lib/supabase'
-import type { Patient, Visit } from '../lib/types'
+import type { Patient, Plan, PlanPayment, Visit } from '../lib/types'
 
 export default function PatientDetail() {
   const { id } = useParams()
@@ -16,15 +17,25 @@ export default function PatientDetail() {
   const [visits, setVisits] = useState<(Visit & { visit_items: { name: string; kind: string }[] })[]>([])
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(false)
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [pays, setPays] = useState<(PlanPayment & { treatment_plans?: { name: string } | null })[]>([])
+  const [openPlan, setOpenPlan] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const [a, b] = await Promise.all([
+    const [a, b, c] = await Promise.all([
       supabase.from('patients').select('*').eq('id', id!).maybeSingle(),
       supabase.from('visits').select('*, visit_items(name, kind)').eq('patient_id', id!).order('created_at', { ascending: false }),
+      supabase.from('plan_overview').select('*').eq('patient_id', id!).order('created_at', { ascending: false }),
     ])
     if (a.error || !a.data) setError(a.error ? errMsg(a.error) : 'Patient not found.')
     setP(a.data as Patient)
     setVisits((b.data as typeof visits) ?? [])
+    const pl = (c.data as Plan[]) ?? []
+    setPlans(pl)
+    if (pl.length) {
+      const { data } = await supabase.from('plan_payments').select('*, treatment_plans(name)').in('plan_id', pl.map((x) => x.id)).order('created_at')
+      setPays((data as typeof pays) ?? [])
+    } else setPays([])
   }, [id])
   useEffect(() => { load() }, [load])
 
@@ -41,7 +52,10 @@ export default function PatientDetail() {
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!p) return <Loading />
   const spent = visits.reduce((a, v) => a + Number(v.total), 0)
-  const pending = visits.filter((v) => v.payment_status === 'pending').reduce((a, v) => a + Number(v.total), 0)
+  const pending = visits.filter((v) => v.payment_status === 'pending').reduce((a, v) => a + Number(v.total) - Number(v.plan_total ?? 0), 0)
+  const planDue = plans.filter((x) => x.status === 'active').reduce((a, x) => a + Number(x.balance), 0)
+  const activePlans = plans.filter((x) => x.status === 'active')
+  const nextDue = activePlans.map((x) => x.next_due).filter(Boolean).sort()[0]
 
   return (
     <>
@@ -59,7 +73,54 @@ export default function PatientDetail() {
         </div>
       </div>
 
+      <div className="grid-3 stats-compact" style={{ marginBottom: 16 }}>
+        <div className="card tile">
+          <div className="tile-label">Balance due</div>
+          <div className="tile-value" style={{ color: pending + planDue > 0 ? 'var(--warn)' : undefined }}>{money(pending + planDue)}</div>
+          <div className="tile-foot">{planDue > 0 ? `${money(planDue)} on plans` : pending > 0 ? 'pending bills' : 'all settled'}</div>
+        </div>
+        <div className="card tile">
+          <div className="tile-label">Treatment plans</div>
+          <div className="tile-value">{activePlans.length}</div>
+          <div className="tile-foot">{nextDue ? `next ${fmtDate(nextDue)}` : `${plans.length - activePlans.length} finished`}</div>
+        </div>
+        <div className="card tile">
+          <div className="tile-label">Visits</div>
+          <div className="tile-value">{visits.length}</div>
+          <div className="tile-foot">{money(spent)} billed</div>
+        </div>
+      </div>
+
       <div className="split">
+        <div className="stack">
+        {plans.length > 0 && (
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h2>Treatment plans</h2>
+                <div className="sub">Sittings, payments and what is left on each treatment</div>
+              </div>
+            </div>
+            <div className="card-pad stack" style={{ gap: 12 }}>
+              {plans.map((pl) => (
+                <PlanCard
+                  key={pl.id}
+                  plan={pl}
+                  action={
+                    <button className="btn btn-sm btn-ghost" onClick={() => setOpenPlan(openPlan === pl.id ? null : pl.id)}>
+                      {openPlan === pl.id ? 'Hide sittings and payments' : 'Show sittings and payments'}
+                    </button>
+                  }
+                >
+                  {openPlan === pl.id && <PlanHistory plan={pl} />}
+                </PlanCard>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <PatientLedger visits={visits} plans={plans} payments={pays} />
+
         <div className="card">
           <div className="card-head">
             <div>
@@ -91,6 +152,7 @@ export default function PatientDetail() {
               ))}
             </div>
           )}
+        </div>
         </div>
         <div className="stack">
           <div className="card card-pad">

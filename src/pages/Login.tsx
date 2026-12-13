@@ -100,7 +100,7 @@ export default function Login() {
           <span style={{ fontWeight: 650, fontSize: 18, letterSpacing: '-0.02em' }}>Zivanta</span>
         </div>
         <div>
-          <h2>Dental, derma and hair care, run from one desk.</h2>
+          <h2>Dental and derma care, run from one desk.</h2>
           <p>OPD slips, treatments, stock and the day's numbers in one place for the front desk and the owner.</p>
         </div>
         <div className="small" style={{ color: 'rgba(255,255,255,0.6)' }}>Staff access only</div>

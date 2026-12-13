@@ -73,7 +73,8 @@ export default function NewVisit() {
   }, [query])
 
   const deptDoctors = doctors.filter((d) => d.active && d.dept === dept)
-  const servicesTotal = useMemo(() => services.filter((s) => picked.includes(s.id)).reduce((a, s) => a + Number(s.rate), 0), [services, picked])
+  const servicesTotal = useMemo(() => services.filter((s) => picked.includes(s.id) && s.sittings <= 1).reduce((a, s) => a + Number(s.rate), 0), [services, picked])
+  const planPick = services.find((s) => picked.includes(s.id) && s.sittings > 1)
   const total = (Number(fee) || 0) + servicesTotal
 
   function startNew() {
@@ -86,7 +87,7 @@ export default function NewVisit() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError('')
-    if (!dept) return setError('Choose Dental or Derma & Hair first.')
+    if (!dept) return setError('Choose Dental or Derma first.')
     if (!patient && !isNew) return setError('Find the patient or add a new one.')
     if (isNew && !p.name.trim()) return setError('Patient name is required.')
     if (isNew && p.phone && !/^\d{10}$/.test(p.phone.replace(/\D/g, '').slice(-10))) return setError('Enter a 10-digit mobile number.')
@@ -125,14 +126,14 @@ export default function NewVisit() {
         .single()
       if (vErr) throw vErr
       const items = services
-        .filter((s) => picked.includes(s.id))
+        .filter((s) => picked.includes(s.id) && s.sittings <= 1)
         .map((s) => ({ visit_id: visit.id, kind: 'service', service_id: s.id, name: s.name, rate: s.rate, qty: 1 }))
       if (items.length) {
         const { error } = await supabase.from('visit_items').insert(items)
         if (error) throw error
       }
       toast(`Slip ${visit.slip_no} created`)
-      nav(`/visits/${visit.id}?new=1`)
+      nav(`/visits/${visit.id}?new=1${planPick ? `&plan=${planPick.id}` : ''}`)
     } catch (e) {
       setError(errMsg(e))
       setBusy(false)
@@ -296,11 +297,17 @@ export default function NewVisit() {
                         type="button"
                         key={s.id}
                         className={`btn btn-sm ${on ? 'btn-primary' : ''}`}
-                        onClick={() => setPicked(on ? picked.filter((x) => x !== s.id) : [...picked, s.id])}
+                        onClick={() => {
+                          if (on) return setPicked(picked.filter((x) => x !== s.id))
+                          // only one multi-sitting plan can be set up per new slip; more can be added on the visit page
+                          const rest = s.sittings > 1 ? picked.filter((x) => (services.find((y) => y.id === x)?.sittings ?? 1) <= 1) : picked
+                          setPicked([...rest, s.id])
+                        }}
                         aria-pressed={on}
                       >
                         {on ? <IconCheck /> : null}
                         {s.name} · {money(s.rate)}
+                        {s.sittings > 1 && <span className="tiny" style={{ opacity: 0.8 }}>· {s.sittings} sittings</span>}
                       </button>
                     )
                   })}
@@ -337,6 +344,11 @@ export default function NewVisit() {
           <div className="totals">
             <span className="muted">Consultation</span>
             <span className="num right">{money(Number(fee) || 0)}</span>
+            {planPick && (
+              <p className="small muted" style={{ gridColumn: '1 / -1' }}>
+                {planPick.name} takes {planPick.sittings} sittings. After you create the slip you choose full payment or installments.
+              </p>
+            )}
             {servicesTotal > 0 && (
               <>
                 <span className="muted">Treatments ({picked.length})</span>
