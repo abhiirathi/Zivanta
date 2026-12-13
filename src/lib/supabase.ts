@@ -1,7 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+// Public values: the project URL and the publishable key are meant to ship in the browser bundle.
+// Access is enforced by Row Level Security in the database. Env vars override these if set.
+const DEFAULT_URL = 'https://mlpabdwevohjbmuoxvvi.supabase.co'
+const DEFAULT_KEY = 'sb_publishable_2wbw9LyOdvjFOm0AvXf-KQ_oM3FQTcn'
+
+const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_URL
+const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || DEFAULT_KEY
 
 export const isConfigured = Boolean(url && key)
 
