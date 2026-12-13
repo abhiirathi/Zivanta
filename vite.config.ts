@@ -26,6 +26,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/downloads\//],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // never cache API calls: clinic data must always be live
         runtimeCaching: [],

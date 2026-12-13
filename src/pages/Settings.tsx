@@ -4,6 +4,8 @@ import { DeptChip, Field, useToast } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { errMsg, supabase } from '../lib/supabase'
 import { DEPTS, type ClinicSettings, type Dept, type Profile, type Role } from '../lib/types'
+import { cleanUsername, emailToUsername, isValidUsername, usernameToEmail } from '../lib/username'
+import BackupCard from '../components/BackupCard'
 
 export default function Settings() {
   return (
@@ -19,6 +21,7 @@ export default function Settings() {
         <FeesCard />
         <DoctorsCard />
         <TeamCard />
+        <BackupCard />
         <PasswordCard />
       </div>
     </>
@@ -153,18 +156,19 @@ function TeamCard() {
   useEffect(() => { load() }, [load])
 
   async function invite() {
-    const e = email.trim().toLowerCase()
-    if (!/^\S+@\S+\.\S+$/.test(e)) return toast('Enter a valid email', true)
+    const u = cleanUsername(email)
+    if (!isValidUsername(u)) return toast('Usernames are 3–32 characters: letters, numbers, dot, dash or underscore', true)
+    const e = usernameToEmail(u)
     // already signed up but without access? grant directly
     const existing = members.find((m) => m.email?.toLowerCase() === e)
     if (existing) {
       const { error } = await supabase.from('profiles').update({ role, full_name: existing.full_name || name.trim() || null }).eq('id', existing.id)
       if (error) return toast(errMsg(error), true)
-      toast(`${e} now has ${role} access`)
+      toast(`${u} now has ${role === 'owner' ? 'owner' : 'front desk'} access`)
     } else {
       const { error } = await supabase.from('invites').insert({ email: e, role, full_name: name.trim() || null })
       if (error) return toast(errMsg(error), true)
-      toast(`Added. Ask them to open Zivanta and choose “Create account” with ${e}.`)
+      toast(`Added. On the sign-in page, tap “Create login” and use the username ${u}.`)
     }
     setEmail('')
     setName('')
@@ -189,7 +193,7 @@ function TeamCard() {
       <div className="card-head"><div><h2>Team</h2><div className="sub">Front desk staff register patients and bills. Owners also see the dashboard, set rates and manage stock items.</div></div></div>
       <div className="card-pad stack">
         <div className="filters">
-          <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" /></Field>
+          <Field label="Username"><input className="input" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="e.g. reception" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></Field>
           <Field label="Name" hint="optional"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <div className="seg">
             <button className={role === 'staff' ? 'on' : ''} onClick={() => setRole('staff')}>Front desk</button>
@@ -200,15 +204,15 @@ function TeamCard() {
         <div className="list" style={{ border: '1px solid var(--line)', borderRadius: 'var(--radius)' }}>
           {members.map((m) => (
             <div key={m.id} className="list-row" style={{ minHeight: 56 }}>
-              <div className="avatar">{(m.full_name || m.email || '?').slice(0, 1).toUpperCase()}</div>
+              <div className="avatar">{(emailToUsername(m.email) || '?').slice(0, 1).toUpperCase()}</div>
               <div className="grow">
-                <div className="title">{m.full_name || m.email}{m.id === profile?.id ? ' (you)' : ''}</div>
-                <div className="tiny faint">{m.email}</div>
+                <div className="title">{emailToUsername(m.email)}{m.id === profile?.id ? ' (you)' : ''}</div>
+                {m.full_name && m.full_name !== emailToUsername(m.email) && <div className="tiny faint">{m.full_name}</div>}
               </div>
               {m.id === profile?.id ? (
                 <span className="badge neutral">{m.role === 'owner' ? 'Owner' : 'Front desk'}</span>
               ) : (
-                <select className="select input-sm" style={{ width: 'auto' }} value={m.role ?? ''} onChange={(e) => setMemberRole(m, (e.target.value || null) as Role | null)} aria-label={`Access for ${m.email}`}>
+                <select className="select input-sm" style={{ width: 'auto' }} value={m.role ?? ''} onChange={(e) => setMemberRole(m, (e.target.value || null) as Role | null)} aria-label={`Access for ${emailToUsername(m.email)}`}>
                   <option value="staff">Front desk</option>
                   <option value="owner">Owner</option>
                   <option value="">No access</option>
@@ -218,13 +222,13 @@ function TeamCard() {
           ))}
           {invites.map((i) => (
             <div key={i.email} className="list-row" style={{ minHeight: 56 }}>
-              <div className="avatar">{(i.full_name || i.email).slice(0, 1).toUpperCase()}</div>
+              <div className="avatar">{emailToUsername(i.email).slice(0, 1).toUpperCase()}</div>
               <div className="grow">
-                <div className="title">{i.full_name || i.email}</div>
-                <div className="tiny faint">{i.email} · hasn't created an account yet</div>
+                <div className="title">{emailToUsername(i.email)}</div>
+                <div className="tiny faint">{i.full_name ? `${i.full_name} · ` : ''}hasn't created their login yet</div>
               </div>
               <span className="badge warn">{i.role === 'owner' ? 'Owner' : 'Front desk'} · invited</span>
-              <button className="btn btn-ghost icon-btn" onClick={() => cancelInvite(i.email)} aria-label={`Cancel invite for ${i.email}`}><IconTrash /></button>
+              <button className="btn btn-ghost icon-btn" onClick={() => cancelInvite(i.email)} aria-label={`Cancel access for ${emailToUsername(i.email)}`}><IconTrash /></button>
             </div>
           ))}
         </div>

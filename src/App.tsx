@@ -5,6 +5,7 @@ import Layout from './components/Layout'
 import { Field, Spinner, useToast } from './components/ui'
 import { useAuth } from './lib/auth'
 import { errMsg, isConfigured, supabase } from './lib/supabase'
+import { emailToUsername } from './lib/username'
 import Dashboard from './pages/Dashboard'
 import Inventory from './pages/Inventory'
 import Login from './pages/Login'
@@ -52,7 +53,7 @@ export default function App() {
           <Logo />
           <h2 style={{ marginTop: 14 }}>Waiting for access</h2>
           <p className="muted" style={{ marginTop: 8 }}>
-            You're signed in as <b>{session.user.email}</b>, but this email hasn't been added to Zivanta yet. Ask the owner to add it under
+            You're signed in as <b>{emailToUsername(session.user.email)}</b>, but this username hasn't been given access yet. Ask the owner to add it under
             Settings → Team, then sign in again.
           </p>
           <button className="btn" style={{ marginTop: 18 }} onClick={signOut}>

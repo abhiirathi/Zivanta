@@ -1,44 +1,48 @@
 import { useState, type FormEvent } from 'react'
+import InstallApp from '../components/InstallApp'
 import { IconInfo, Logo } from '../components/icons'
 import { ErrorNote, Field } from '../components/ui'
 import { errMsg, supabase } from '../lib/supabase'
+import { cleanUsername, isValidUsername, usernameToEmail } from '../lib/username'
 
-type Mode = 'signin' | 'signup' | 'reset'
+type Mode = 'signin' | 'setup'
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('signin')
-  const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [name, setName] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setError('')
     setInfo('')
+    const u = cleanUsername(username)
+    if (!isValidUsername(u)) return setError('Usernames are 3–32 characters: letters, numbers, dot, dash or underscore.')
+    setBusy(true)
     try {
       if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        const { error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(u), password })
         if (error) throw error
-      } else if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { full_name: name.trim() }, emailRedirectTo: window.location.origin },
-        })
-        if (error) throw error
-        if (!data.session) setInfo('Check your email and tap the confirmation link, then sign in here.')
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin })
+        if (password.length < 8) throw new Error('Use a password of at least 8 characters.')
+        if (password !== confirm) throw new Error('The two passwords do not match.')
+        const { data, error } = await supabase.auth.signUp({ email: usernameToEmail(u), password, options: { data: { full_name: u } } })
         if (error) throw error
-        setInfo('If this email is registered, a password reset link is on its way.')
+        if (!data.session) {
+          setInfo('Login created, but Supabase is still asking for email confirmation. Turn off "Confirm email" in Supabase (Authentication → Sign In / Providers → Email), then sign in.')
+          setMode('signin')
+        }
       }
     } catch (e) {
       const m = errMsg(e)
-      setError(m === 'Invalid login credentials' ? 'Email or password is incorrect.' : m)
+      if (m === 'Invalid login credentials') setError('Username or password is incorrect.')
+      else if (/already registered|already exists/i.test(m)) setError('This username already has a login. Sign in instead.')
+      else if (/confirm|not authorized|sending/i.test(m)) setError('Supabase is still set to confirm emails. Turn off "Confirm email" under Authentication → Sign In / Providers → Email, then try again.')
+      else setError(m)
     } finally {
       setBusy(false)
     }
@@ -69,35 +73,37 @@ export default function Login() {
             <Logo />
           </div>
           <div>
-            <h1>{mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create your account' : 'Reset password'}</h1>
+            <h1>{mode === 'signin' ? 'Sign in' : 'Create a login'}</h1>
             <p className="muted" style={{ marginTop: 6 }}>
-              {mode === 'signup'
-                ? 'Use the email the owner added for you.'
-                : mode === 'reset'
-                  ? "We'll email you a link to set a new password."
-                  : 'Welcome back to Zivanta.'}
+              {mode === 'signin' ? 'Welcome back to Zivanta.' : 'Only usernames added by the owner get access.'}
             </p>
           </div>
 
-          {mode === 'signup' && (
-            <Field label="Your name">
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
-            </Field>
-          )}
-          <Field label="Email">
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" inputMode="email" />
+          <Field label="Username">
+            <input
+              className="input"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
           </Field>
-          {mode !== 'reset' && (
-            <Field label="Password" hint={mode === 'signup' ? 'at least 8 characters' : undefined}>
-              <input
-                className="input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={mode === 'signup' ? 8 : undefined}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              />
+          <Field label="Password" hint={mode === 'setup' ? 'at least 8 characters' : undefined}>
+            <input
+              className="input"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
+            />
+          </Field>
+          {mode === 'setup' && (
+            <Field label="Confirm password">
+              <input className="input" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" />
             </Field>
           )}
 
@@ -110,24 +116,14 @@ export default function Login() {
           )}
 
           <button className="btn btn-primary btn-block" disabled={busy}>
-            {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
+            {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create login'}
           </button>
 
-          <div className="row between small">
-            {mode === 'signin' ? (
-              <>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('signup')}>
-                  First time? Create account
-                </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('reset')}>
-                  Forgot password
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('signin')}>
-                Back to sign in
-              </button>
-            )}
+          <div className="row between">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setMode(mode === 'signin' ? 'setup' : 'signin'); setError(''); setInfo('') }}>
+              {mode === 'signin' ? 'First time? Create login' : 'Back to sign in'}
+            </button>
+            <InstallApp className="btn btn-ghost btn-sm" />
           </div>
         </form>
       </section>

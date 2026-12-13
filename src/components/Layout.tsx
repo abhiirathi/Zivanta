@@ -1,10 +1,13 @@
 import { NavLink, Outlet, Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { emailToUsername } from '../lib/username'
+import InstallApp from './InstallApp'
 import { IconBox, IconChart, IconHome, IconList, IconLogout, IconPlus, IconSettings, IconTag, IconUsers, Logo } from './icons'
 
 export default function Layout() {
   const { profile, isOwner, signOut } = useAuth()
-  const initials = (profile?.full_name || profile?.email || '?').split(/[\s@]/)[0].slice(0, 2).toUpperCase()
+  const uname = profile?.full_name || emailToUsername(profile?.email)
+  const initials = (uname || '?').split(/[\s@]/)[0].slice(0, 2).toUpperCase()
 
   const work = [
     { to: '/', label: 'Today', icon: <IconHome />, end: true },
@@ -49,11 +52,14 @@ export default function Layout() {
             <IconSettings /> Settings
           </NavLink>
         )}
-        <div className="sidebar-foot">
+        <div style={{ marginTop: 'auto', padding: '0 4px 10px' }}>
+          <InstallApp className="btn btn-sm btn-block" label="Install app on this device" />
+        </div>
+        <div className="sidebar-foot" style={{ marginTop: 0 }}>
           <div className="avatar">{initials}</div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div className="small" style={{ fontWeight: 550, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {profile?.full_name || profile?.email}
+              {uname}
             </div>
             <div className="tiny faint">{isOwner ? 'Owner' : 'Front desk'}</div>
           </div>
@@ -69,6 +75,7 @@ export default function Layout() {
           <div className="brand-name">Zivanta</div>
         </Link>
         <div className="row" style={{ gap: 4 }}>
+          <InstallApp className="btn btn-sm" label="Install" />
           {isOwner && (
             <NavLink to="/settings" className="btn btn-ghost icon-btn" aria-label="Settings">
               <IconSettings />

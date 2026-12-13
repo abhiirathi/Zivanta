@@ -6,5 +6,5 @@ on conflict do nothing;
 
 -- First owner: signs up in the app with this email
 insert into public.invites (email, role, full_name) values
-  ('abhishek@forbidn.in', 'owner', 'Abhishek Rathi')
+  ('abhishek+zivanta.zivanta@forbidn.in', 'owner', 'Zivanta')
 on conflict (email) do nothing;

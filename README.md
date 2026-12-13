@@ -14,14 +14,17 @@ Vite + React + TypeScript, Supabase (Postgres, Auth, Row Level Security), deploy
 
 ## Setup
 1. Create a Supabase project and run `supabase/migrations/*.sql` in order.
-2. Add the first owner: `insert into public.invites (email, role, full_name) values ('owner@example.com', 'owner', 'Owner name');`
-   then sign up in the app with that email.
-3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`) locally and in Vercel.
-4. `npm install && npm run dev`
+2. In Supabase → Authentication → Sign In / Providers → Email, turn **off** "Confirm email" (logins are usernames, no emails are sent).
+3. The owner login `zivanta` is pre-authorised by the migrations. On the sign-in page choose **First time? Create login**, enter username `zivanta` and a password.
+4. Optionally set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`) locally and in Vercel.
+5. `npm install && npm run dev`
 
 ## Roles
 - **Owner**: everything, plus dashboard, rates, inventory items, settings, team, deleting slips
 - **Front desk (staff)**: patients, OPD slips, adding treatments/products, stock in and stock used
-- Anyone else who signs up sees "Waiting for access" until the owner adds their email under Settings → Team.
+- Anyone else who creates a login sees "Waiting for access" until the owner adds their username under Settings → Team.
+
+## Backups
+Settings → Backups has a one-click full download and the **Windows PC backup kit** (`backup-kit/`, served as `/downloads/Zivanta-PC-Backup.zip`). The kit schedules a daily ZIP (CSV + JSON per table) into any folder or drive you choose.
 
 Slip numbers, totals and stock levels are computed by database triggers, so they can't be edited from the browser.

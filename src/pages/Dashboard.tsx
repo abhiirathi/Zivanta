@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { HBars, SegmentBar, StackedColumns } from '../components/Charts'
 import DateRange, { presetFor, type Range } from '../components/DateRange'
+import InstallApp from '../components/InstallApp'
 import { IconAlert, IconArrowDown, IconArrowUp, IconDownload } from '../components/icons'
 import { DeptChip, ErrorNote, Loading } from '../components/ui'
 import { downloadCSV, fmtDate, fmtDay, money, moneyCompact, pctChange, qty, todayIST } from '../lib/format'
@@ -123,6 +124,7 @@ export default function Dashboard() {
           <p className="sub">{single ? fmtDate(range.from) : `${fmtDate(range.from)} – ${fmtDate(range.to)}`}{dept !== 'all' ? ` · ${deptName(dept)}` : ''}</p>
         </div>
         <div className="head-actions">
+          <InstallApp className="btn hide-sm" />
           <button className="btn" onClick={exportDaily} disabled={!stats}><IconDownload /> Export</button>
         </div>
       </div>
