@@ -388,3 +388,7 @@ a.list-row:hover { background: var(--surface-2); }
 .install-step-n { width: 28px; height: 28px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
 .install-qr { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
 @media (max-width: 480px) { .install-qr { grid-template-columns: 1fr; justify-items: start; } }
+.install-next { padding: 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); transition: border-color .2s, background .2s; }
+.install-next.is-on { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 35%, transparent); }
+.install-alt summary { cursor: pointer; font-size: 14px; color: var(--ink-2); padding: 4px 0; }
+.install-alt[open] summary { margin-bottom: 10px; }

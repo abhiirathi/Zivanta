@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { chromeIntentUrl, detectEnv, installUrl, safariUrl, type DeviceEnv } from '../lib/platform'
-import { IconCheck, IconInfo } from './icons'
+import { IconCheck, IconDownload, IconInfo } from './icons'
 import QrCode from './QrCode'
 
 const ShareGlyph = () => (
@@ -90,33 +90,7 @@ export default function InstallGuide({ env: given }: { env?: DeviceEnv }) {
     )
   }
 
-  if (os === 'ios') {
-    if (browser === 'safari') {
-      return (
-        <Steps
-          items={[
-            <>Tap <Key><ShareGlyph /> Share</Key> in the toolbar. On iOS 26, tap <Key>⋯</Key> first, then Share.</>,
-            <>Scroll down and tap <b>Add to Home Screen</b>. If you don't see it, tap <b>View More</b>.</>,
-            <>Keep <b>Open as Web App</b> switched on, then tap <b>Add</b>.</>,
-            <>Open <b>Zivanta</b> from its new icon on the Home Screen.</>,
-          ]}
-        />
-      )
-    }
-    return (
-      <div className="stack">
-        <Steps
-          items={[
-            <>Tap <Key><ShareGlyph /> Share</Key> in the address bar.</>,
-            <>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</>,
-            <>Open <b>Zivanta</b> from its new icon on the Home Screen.</>,
-          ]}
-        />
-        <p className="small muted">Don't see Add to Home Screen? Update iOS, or open this page in Safari instead.</p>
-        <CopyLink />
-      </div>
-    )
-  }
+  if (os === 'ios') return <IosInstall browser={browser} />
 
   if (os === 'android') {
     if (browser === 'samsung') {
@@ -181,6 +155,41 @@ function Note({ children }: { children: ReactNode }) {
     <div className="notice info">
       <IconInfo />
       <div>{children}</div>
+    </div>
+  )
+}
+
+export const IOS_PROFILE = '/downloads/zivanta.mobileconfig'
+
+/** iPhone / iPad: download a profile that puts Zivanta on the Home Screen, then approve it in Settings. */
+function IosInstall({ browser }: { browser: DeviceEnv['browser'] }) {
+  const [started, setStarted] = useState(false)
+  return (
+    <div className="stack">
+      <a className="btn btn-primary btn-block btn-lg" href={IOS_PROFILE} onClick={() => setStarted(true)}>
+        <IconDownload /> Download for iPhone
+      </a>
+      {browser !== 'safari' && <p className="small muted">If the download doesn't start, open this page in Safari and tap the button again.</p>}
+      <div className={started ? 'install-next is-on' : 'install-next'}>
+        <h3 style={{ marginBottom: 10 }}>{started ? 'Now finish in Settings' : 'After you tap Download'}</h3>
+        <Steps
+          items={[
+            <>Tap <b>Allow</b>, then <b>Close</b>.</>,
+            <>Open the <b>Settings</b> app and tap <b>Profile Downloaded</b> near the top. (Or Settings → General → VPN &amp; Device Management.)</>,
+            <>Tap <b>Install</b>, enter your iPhone passcode, then tap <b>Install</b> again.</>,
+            <>Zivanta is now on your Home Screen. Open it and sign in.</>,
+          ]}
+        />
+      </div>
+      <details className="install-alt">
+        <summary>Other way: Add to Home Screen</summary>
+        <Steps
+          items={[
+            <>In Safari, tap <Key><ShareGlyph /> Share</Key>. On iOS 26, tap <Key>⋯</Key> first, then Share.</>,
+            <>Tap <b>Add to Home Screen</b> (under <b>View More</b> if hidden), keep <b>Open as Web App</b> on, then tap <b>Add</b>.</>,
+          ]}
+        />
+      </details>
     </div>
   )
 }
