@@ -3,3 +3,8 @@ insert into public.services (dept, name, category, rate) values
   ('dental', 'Root canal treatment', 'Endodontics', 2000),
   ('dental', 'X-ray', 'Diagnostics', 5000)
 on conflict do nothing;
+
+-- First owner: signs up in the app with this email
+insert into public.invites (email, role, full_name) values
+  ('abhishek@forbidn.in', 'owner', 'Abhishek Rathi')
+on conflict (email) do nothing;
