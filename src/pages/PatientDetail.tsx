@@ -61,10 +61,10 @@ export default function PatientDetail() {
     <>
       <div className="page-head">
         <div>
-          <Link to="/patients" className="btn btn-ghost btn-sm" style={{ marginLeft: -12, marginBottom: 6 }}>
+          <Link to="/patients" className="btn btn-ghost btn-sm back-link" style={{ marginLeft: -12, marginBottom: 6 }}>
             <IconArrowLeft /> Patients
           </Link>
-          <h1>{p.name}</h1>
+          <h1 className="keep">{p.name}</h1>
           <p className="sub">{[p.age != null ? `${p.age} yrs` : null, p.gender, p.phone].filter(Boolean).join(' · ')} · registered {fmtDate(p.created_at)}</p>
         </div>
         <div className="head-actions">
@@ -141,7 +141,7 @@ export default function PatientDetail() {
                       {v.payment_status === 'pending' && <span className="badge warn">Pending</span>}
                     </div>
                     <div className="small muted" style={{ marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {v.visit_items.length ? v.visit_items.map((i) => i.name).join(', ') : v.chief_complaint || 'Consultation'}
+                      {v.visit_items?.length ? v.visit_items.map((i) => i.name).join(', ') : v.chief_complaint || 'Consultation'}
                     </div>
                   </div>
                   <div className="right">

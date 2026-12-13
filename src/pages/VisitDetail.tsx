@@ -91,10 +91,10 @@ export default function VisitDetail() {
     <>
       <div className="page-head no-print">
         <div>
-          <Link to="/" className="btn btn-ghost btn-sm" style={{ marginLeft: -12, marginBottom: 6 }}>
+          <Link to="/" className="btn btn-ghost btn-sm back-link" style={{ marginLeft: -12, marginBottom: 6 }}>
             <IconArrowLeft /> Back
           </Link>
-          <h1 className="row" style={{ gap: 10 }}>
+          <h1 className="row keep" style={{ gap: 10 }}>
             <span className="mono">{visit.slip_no}</span>
             <DeptChip dept={visit.dept} />
           </h1>

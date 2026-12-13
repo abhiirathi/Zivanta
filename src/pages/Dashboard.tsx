@@ -98,7 +98,7 @@ export default function Dashboard() {
 
   const preset = presetFor(range)
   const prevLabel = preset === 'today' ? 'yesterday' : preset === 'yesterday' ? 'day before' : 'previous period'
-  const weekly = (stats?.daily.length ?? 0) > 62
+  const weekly = (stats?.daily?.length ?? 0) > 62
   const series = useMemo(() => {
     const all = [
       { key: 'dental', label: 'Dental', color: COLORS.dental },
