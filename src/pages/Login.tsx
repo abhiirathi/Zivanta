@@ -1,16 +1,53 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import InstallApp from '../components/InstallApp'
 import { IconInfo, Logo } from '../components/icons'
 import { ErrorNote, Field } from '../components/ui'
-import { errMsg, supabase } from '../lib/supabase'
+import { errMsg, getRemember, setRemember, supabase } from '../lib/supabase'
 import { cleanUsername, isValidUsername, usernameToEmail } from '../lib/username'
 
 type Mode = 'signin' | 'setup'
 
 export default function Login() {
   const [mode, setMode] = useState<Mode>('signin')
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(() => lastUser())
   const [password, setPassword] = useState('')
+  const [remember, setRememberState] = useState(getRemember)
+  const [showPw, setShowPw] = useState(false)
+  const autoTried = useRef(false)
+
+  // Android Chrome / Edge: offer the saved Zivanta login from the phone's password manager and sign straight in.
+  useEffect(() => {
+    if (autoTried.current || !hasPasswordCredential()) return
+    autoTried.current = true
+    navigator.credentials
+      .get({ password: true, mediation: 'optional' } as CredentialRequestOptions)
+      .then((c) => {
+        const cred = c as (Credential & { password?: string }) | null
+        if (cred?.type === 'password' && cred.password) {
+          setUsername(cred.id)
+          setPassword(cred.password)
+          void signIn(cred.id, cred.password, true)
+        }
+      })
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function signIn(u: string, pw: string, keep: boolean) {
+    setError('')
+    setBusy(true)
+    try {
+      setRemember(keep)
+      const { error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(u), password: pw })
+      if (error) throw error
+      afterLogin(u, pw, keep)
+    } catch (e) {
+      const m = errMsg(e)
+      setError(m === 'Invalid login credentials' ? 'Username or password is incorrect.' : m)
+    } finally {
+      setBusy(false)
+    }
+  }
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -24,9 +61,11 @@ export default function Login() {
     if (!isValidUsername(u)) return setError('Usernames are 3–32 characters: letters, numbers, dot, dash or underscore.')
     setBusy(true)
     try {
+      setRemember(remember)
       if (mode === 'signin') {
         const { error } = await supabase.auth.signInWithPassword({ email: usernameToEmail(u), password })
         if (error) throw error
+        afterLogin(u, password, remember)
       } else {
         if (password.length < 8) throw new Error('Use a password of at least 8 characters.')
         if (password !== confirm) throw new Error('The two passwords do not match.')
@@ -85,6 +124,8 @@ export default function Login() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
+              id="username"
+              name="username"
               autoComplete="username"
               autoCapitalize="none"
               autoCorrect="off"
@@ -92,20 +133,35 @@ export default function Login() {
             />
           </Field>
           <Field label="Password" hint={mode === 'setup' ? 'at least 8 characters' : undefined}>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
-            />
+            <div className="pw-wrap">
+              <input
+                className="input"
+                id="password"
+                name="password"
+                type={showPw ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
+              />
+              <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Hide password' : 'Show password'}>
+                {showPw ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </Field>
           {mode === 'setup' && (
             <Field label="Confirm password">
               <input className="input" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" />
             </Field>
           )}
+
+          <label className="check">
+            <input type="checkbox" checked={remember} onChange={(e) => setRememberState(e.target.checked)} />
+            <span>
+              Keep me signed in on this device
+              <span className="tiny muted" style={{ display: 'block' }}>Untick on a shared computer.</span>
+            </span>
+          </label>
 
           {error && <ErrorNote>{error}</ErrorNote>}
           {info && (
@@ -129,4 +185,30 @@ export default function Login() {
       </section>
     </div>
   )
+}
+
+const LAST_USER = 'zv-last-user'
+function lastUser(): string {
+  try {
+    return localStorage.getItem(LAST_USER) ?? ''
+  } catch {
+    return ''
+  }
+}
+function hasPasswordCredential(): boolean {
+  return typeof window !== 'undefined' && 'PasswordCredential' in window && !!navigator.credentials
+}
+
+/** Remember the username, and on Android ask the phone's password manager to save the login. iPhone saves it through Keychain from the form itself. */
+function afterLogin(u: string, pw: string, keep: boolean) {
+  try {
+    if (keep) localStorage.setItem(LAST_USER, u)
+    else localStorage.removeItem(LAST_USER)
+  } catch {
+    /* ignore */
+  }
+  if (keep && hasPasswordCredential()) {
+    const PC = (window as unknown as { PasswordCredential: new (d: { id: string; password: string; name?: string }) => Credential }).PasswordCredential
+    navigator.credentials.store(new PC({ id: u, password: pw, name: `Zivanta · ${u}` })).catch(() => {})
+  }
 }

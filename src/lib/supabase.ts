@@ -10,8 +10,50 @@ const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || DE
 
 export const isConfigured = Boolean(url && key)
 
+// "Keep me signed in": the session lives in localStorage (survives closing the app) unless the
+// person unticks it on the login screen, in which case it lives in sessionStorage for this visit only.
+const REMEMBER_KEY = 'zv-remember'
+export function setRemember(on: boolean) {
+  try {
+    localStorage.setItem(REMEMBER_KEY, on ? '1' : '0')
+  } catch {
+    /* storage blocked: nothing to remember */
+  }
+}
+export function getRemember(): boolean {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+const sessionStore = {
+  getItem: (k: string) => {
+    try {
+      return (getRemember() ? localStorage : sessionStorage).getItem(k)
+    } catch {
+      return null
+    }
+  },
+  setItem: (k: string, v: string) => {
+    try {
+      ;(getRemember() ? localStorage : sessionStorage).setItem(k, v)
+    } catch {
+      /* ignore */
+    }
+  },
+  removeItem: (k: string) => {
+    try {
+      localStorage.removeItem(k)
+      sessionStorage.removeItem(k)
+    } catch {
+      /* ignore */
+    }
+  },
+}
+
 export const supabase = createClient(url ?? 'http://localhost:54321', key ?? 'missing-key', {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: sessionStore },
 })
 
 export function errMsg(e: unknown): string {

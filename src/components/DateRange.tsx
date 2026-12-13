@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { addDays, startOfMonth, todayIST } from '../lib/format'
 
 export type Range = { from: string; to: string }
@@ -27,23 +28,40 @@ export function presetFor(r: Range): string | null {
 
 export default function DateRange({ value, onChange, presets = ['today', '7d', '30d', 'month', 'lastmonth'] }: { value: Range; onChange: (r: Range) => void; presets?: string[] }) {
   const active = presetFor(value)
+  const [custom, setCustom] = useState(false)
+  const showDates = custom || active === null || !presets.includes(active)
   return (
     <div className="filters">
-      <div className="seg" role="group" aria-label="Date range">
+      <div className="seg seg-scroll" role="group" aria-label="Date range">
         {PRESETS.filter((p) => presets.includes(p.key)).map((p) => (
-          <button key={p.key} type="button" className={active === p.key ? 'on' : ''} onClick={() => onChange(p.range())}>
+          <button
+            key={p.key}
+            type="button"
+            className={active === p.key && !custom ? 'on' : ''}
+            onClick={() => {
+              setCustom(false)
+              onChange(p.range())
+            }}
+          >
             {p.label}
           </button>
         ))}
+        <button type="button" className={showDates ? 'on' : ''} onClick={() => setCustom(true)}>
+          Custom
+        </button>
       </div>
-      <label className="field">
-        <span>From</span>
-        <input className="input input-sm" type="date" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })} />
-      </label>
-      <label className="field">
-        <span>To</span>
-        <input className="input input-sm" type="date" value={value.to} min={value.from} max={todayIST()} onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })} />
-      </label>
+      {showDates && (
+        <div className="date-pair">
+          <label className="field">
+            <span>From</span>
+            <input className="input input-sm" type="date" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>To</span>
+            <input className="input input-sm" type="date" value={value.to} min={value.from} max={todayIST()} onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })} />
+          </label>
+        </div>
+      )}
     </div>
   )
 }

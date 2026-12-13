@@ -5,7 +5,7 @@ import { DeptChip, ErrorNote, Field, Loading, Modal, useToast } from '../compone
 import { useAuth } from '../lib/auth'
 import { fmtDate, fmtTime, money, money2, qty } from '../lib/format'
 import { errMsg, supabase } from '../lib/supabase'
-import { PAYMENT_MODES, deptName, type InventoryItem, type PaymentMode, type Service, type Visit, type VisitItem } from '../lib/types'
+import { PAYMENT_MODES, deptName, itemLabel, type InventoryItem, type PaymentMode, type Service, type Visit, type VisitItem } from '../lib/types'
 
 export default function VisitDetail() {
   const { id } = useParams()
@@ -137,6 +137,7 @@ export default function VisitDetail() {
                   <td>
                     {it.name}
                     {it.kind === 'product' && <span style={{ color: '#777', fontSize: 12 }}> · product</span>}
+                    {Number(it.discount) > 0 && <div style={{ color: '#0a7d1c', fontSize: 12 }}>{money2(it.discount)} off</div>}
                   </td>
                   <td className="num">{money2(it.rate)}</td>
                   <td className="num">{qty(it.qty)}</td>
@@ -255,6 +256,8 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
   const [sel, setSel] = useState<Service | InventoryItem | null>(null)
   const [rate, setRate] = useState('')
   const [count, setCount] = useState('1')
+  const [discMode, setDiscMode] = useState<'amount' | 'percent'>('percent')
+  const [disc, setDisc] = useState('')
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
@@ -275,13 +278,21 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
   const list = useMemo(() => {
     const src: (Service | InventoryItem)[] = kind === 'service' ? services : products
     const s = q.trim().toLowerCase()
-    return s ? src.filter((x) => x.name.toLowerCase().includes(s) || (x.category ?? '').toLowerCase().includes(s)) : src
+    return s
+      ? src.filter((x) => x.name.toLowerCase().includes(s) || (x.category ?? '').toLowerCase().includes(s) || ('brand' in x && (x.brand ?? '').toLowerCase().includes(s)))
+      : src
   }, [kind, services, products, q])
+
+  const gross = (Number(rate) || 0) * (Number(count) || 0)
+  const rawOff = discMode === 'percent' ? (gross * (Number(disc) || 0)) / 100 : Number(disc) || 0
+  const off = Math.round(Math.min(Math.max(rawOff, 0), gross) * 100) / 100
+  const net = Math.round((gross - off) * 100) / 100
 
   function choose(x: Service | InventoryItem) {
     setSel(x)
     setRate(String('rate' in x ? x.rate : x.sale_price))
     setCount('1')
+    setDisc('')
   }
 
   async function add() {
@@ -295,13 +306,14 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
       kind,
       service_id: kind === 'service' ? sel.id : null,
       item_id: kind === 'product' ? sel.id : null,
-      name: sel.name,
+      name: 'brand' in sel ? itemLabel(sel) : sel.name,
       rate: Number(rate) || 0,
       qty: n,
+      discount: off,
     })
     setBusy(false)
     if (error) return toast(errMsg(error), true)
-    toast(`${sel.name} added`)
+    toast(`${'brand' in sel ? itemLabel(sel) : sel.name} added${off > 0 ? ` with ${money(off)} off` : ''}`)
     onAdded()
   }
 
@@ -314,7 +326,7 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
           <>
             <button className="btn" onClick={() => setSel(null)}>Back</button>
             <button className="btn btn-primary" onClick={add} disabled={busy}>
-              {busy ? 'Adding…' : `Add · ${money((Number(rate) || 0) * (Number(count) || 0))}`}
+              {busy ? 'Adding…' : `Add · ${money(net)}`}
             </button>
           </>
         )
@@ -324,7 +336,7 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
         <div className="stack">
           <div className="picked">
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600 }}>{sel.name}</div>
+              <div style={{ fontWeight: 600 }}>{'brand' in sel ? itemLabel(sel) : sel.name}</div>
               <div className="small muted">
                 {'stock_qty' in sel ? `${qty(sel.stock_qty)} ${sel.unit} in stock` : sel.category || deptName(sel.dept)}
               </div>
@@ -337,6 +349,46 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
             <Field label={kind === 'product' && 'unit' in sel ? `Quantity (${sel.unit})` : 'Quantity / sittings'} className="col-3">
               <input className="input num" type="number" min={1} step="any" inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} autoFocus />
             </Field>
+            <div className="field col-6">
+              <span>Discount <span className="hint">· optional</span></span>
+              <div className="disc-row">
+                <div className="seg" role="group" aria-label="Discount type">
+                  <button type="button" className={discMode === 'percent' ? 'on' : ''} onClick={() => setDiscMode('percent')}>%</button>
+                  <button type="button" className={discMode === 'amount' ? 'on' : ''} onClick={() => setDiscMode('amount')}>₹</button>
+                </div>
+                <input
+                  className="input num"
+                  type="number"
+                  min={0}
+                  max={discMode === 'percent' ? 100 : undefined}
+                  step="any"
+                  inputMode="decimal"
+                  placeholder={discMode === 'percent' ? 'e.g. 10' : 'e.g. 100'}
+                  value={disc}
+                  onChange={(e) => setDisc(e.target.value)}
+                  aria-label={discMode === 'percent' ? 'Discount percent' : 'Discount in rupees'}
+                />
+                {discMode === 'percent' && (
+                  <div className="disc-quick">
+                    {[5, 10, 15, 20].map((p) => (
+                      <button key={p} type="button" className={Number(disc) === p ? 'chip on' : 'chip'} onClick={() => setDisc(String(p))}>{p}%</button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="totals">
+            <span className="muted">{qty(Number(count) || 0)} × {money(Number(rate) || 0)}</span>
+            <span className="num right">{money(gross)}</span>
+            {off > 0 && (
+              <>
+                <span className="muted">Discount{discMode === 'percent' && Number(disc) ? ` (${Number(disc)}%)` : ''}</span>
+                <span className="num right" style={{ color: 'var(--good)' }}>− {money(off)}</span>
+              </>
+            )}
+            <span className="grand">Line total</span>
+            <span className="grand num right">{money(net)}</span>
           </div>
         </div>
       ) : (
@@ -358,7 +410,7 @@ function AddItemModal({ kind, visit, onClose, onAdded }: { kind: 'service' | 'pr
               {list.map((x) => (
                 <button key={x.id} className="pick-row" onClick={() => choose(x)}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 550 }}>{x.name}</div>
+                    <div style={{ fontWeight: 550 }}>{'brand' in x ? itemLabel(x) : x.name}</div>
                     <div className="small muted">
                       {'stock_qty' in x ? (
                         <span style={{ color: Number(x.stock_qty) <= Number(x.reorder_level) ? 'var(--bad)' : undefined }}>

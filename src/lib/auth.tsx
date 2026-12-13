@@ -68,6 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadProfile])
 
   const signOut = async () => {
+    // After a deliberate sign-out, ask before using the saved login again.
+    navigator.credentials?.preventSilentAccess?.().catch(() => {})
     await supabase.auth.signOut()
   }
 

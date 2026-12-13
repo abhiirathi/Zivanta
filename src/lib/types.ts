@@ -69,6 +69,7 @@ export interface VisitItem {
   name: string
   rate: number
   qty: number
+  discount: number
   amount: number
   created_at: string
 }
@@ -85,6 +86,7 @@ export interface Service {
 export interface InventoryItem {
   id: string
   dept: Dept | null
+  brand: string | null
   name: string
   category: string | null
   unit: string
@@ -136,3 +138,6 @@ export interface ClinicSettings {
   gstin: string | null
   receipt_footer: string | null
 }
+
+/** "Brand Product" for bills and lists. */
+export const itemLabel = (i: { brand?: string | null; name: string }) => (i.brand ? `${i.brand} ${i.name}` : i.name)

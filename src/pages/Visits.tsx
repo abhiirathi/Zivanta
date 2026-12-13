@@ -112,7 +112,7 @@ export default function Visits() {
               <thead>
                 <tr>
                   <th>Slip</th>
-                  <th>Date</th>
+                  <th className="hide-sm">Date</th>
                   <th>Patient</th>
                   <th className="hide-sm">Mobile</th>
                   <th className="hide-sm">Doctor</th>
@@ -128,8 +128,9 @@ export default function Visits() {
                         <span className={`dot ${v.dept}`} style={{ width: 8, height: 8, borderRadius: 9 }} title={v.dept} />
                         <span className="slip">{v.slip_no}</span>
                       </div>
+                      <div className="tiny faint show-sm nowrap" style={{ marginTop: 2, paddingLeft: 16 }}>{fmtDate(v.visit_date)}</div>
                     </td>
-                    <td className="nowrap">{fmtDate(v.visit_date)}</td>
+                    <td className="nowrap hide-sm">{fmtDate(v.visit_date)}</td>
                     <td>
                       <div className="primary">{v.patients?.name}</div>
                       <div className="tiny faint">{[v.patients?.age != null ? `${v.patients.age}y` : null, v.patients?.gender].filter(Boolean).join(', ')}</div>
@@ -137,7 +138,10 @@ export default function Visits() {
                     <td className="hide-sm num">{v.patients?.phone || '—'}</td>
                     <td className="hide-sm">{v.doctor_name || '—'}</td>
                     <td className="hide-sm">{v.payment_status === 'paid' ? <span className="badge good">{v.payment_mode}</span> : <span className="badge warn">Pending</span>}</td>
-                    <td className="num" style={{ fontWeight: 600 }}>{money(v.total)}</td>
+                    <td className="num" style={{ fontWeight: 600 }}>
+                      {money(v.total)}
+                      {v.payment_status === 'pending' && <div className="show-sm" style={{ marginTop: 3 }}><span className="badge warn">Pending</span></div>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

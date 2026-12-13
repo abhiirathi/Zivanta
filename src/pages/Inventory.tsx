@@ -34,18 +34,18 @@ export default function Inventory() {
       i.active &&
       (filter === 'all' || (filter === 'shared' ? i.dept === null : i.dept === filter)) &&
       (!lowOnly || Number(i.stock_qty) <= Number(i.reorder_level)) &&
-      (!s || i.name.toLowerCase().includes(s) || (i.category ?? '').toLowerCase().includes(s) || (i.sku ?? '').toLowerCase().includes(s)),
+      (!s || i.name.toLowerCase().includes(s) || (i.brand ?? '').toLowerCase().includes(s) || (i.category ?? '').toLowerCase().includes(s) || (i.sku ?? '').toLowerCase().includes(s)),
     )
   }, [items, filter, lowOnly, q])
 
   const active = (items ?? []).filter((i) => i.active)
   const low = active.filter((i) => Number(i.stock_qty) <= Number(i.reorder_level))
-  const value = active.reduce((a, i) => a + Math.max(Number(i.stock_qty), 0) * Number(i.cost_price), 0)
+  const value = active.reduce((a, i) => a + Math.max(Number(i.stock_qty), 0) * Number(i.sale_price), 0)
 
   function exportCSV() {
     downloadCSV('zivanta-inventory.csv', [
-      ['Item', 'Department', 'Category', 'SKU', 'Unit', 'In stock', 'Reorder at', 'Cost price', 'Sale price', 'Stock value (cost)'],
-      ...active.map((i) => [i.name, deptName(i.dept), i.category, i.sku, i.unit, i.stock_qty, i.reorder_level, i.cost_price, i.sale_price, Math.max(Number(i.stock_qty), 0) * Number(i.cost_price)]),
+      ['Brand', 'Product', 'Department', 'Category', 'SKU', 'Unit', 'In stock', 'Reorder at', 'Selling price', 'Stock value'],
+      ...active.map((i) => [i.brand, i.name, deptName(i.dept), i.category, i.sku, i.unit, i.stock_qty, i.reorder_level, i.sale_price, Math.max(Number(i.stock_qty), 0) * Number(i.sale_price)]),
     ])
   }
 
@@ -62,7 +62,7 @@ export default function Inventory() {
         </div>
       </div>
 
-      <div className="grid-3" style={{ marginBottom: 16 }}>
+      <div className="grid-3 stats-compact" style={{ marginBottom: 16 }}>
         <div className="card tile">
           <div className="tile-label">Items in stock list</div>
           <div className="tile-value">{active.length}</div>
@@ -74,7 +74,7 @@ export default function Inventory() {
         </button>
         {isOwner && (
           <div className="card tile">
-            <div className="tile-label">Stock value at cost</div>
+            <div className="tile-label">Stock value</div>
             <div className="tile-value">{money(value)}</div>
           </div>
         )}
@@ -99,7 +99,7 @@ export default function Inventory() {
                 </button>
               ))}
             </div>
-            <div style={{ position: 'relative', flex: '1 1 200px' }}>
+            <div className="grow-search" style={{ position: 'relative' }}>
               <IconSearch style={{ position: 'absolute', left: 11, top: 9, color: 'var(--ink-3)' }} />
               <input className="input input-sm" style={{ paddingLeft: 36 }} placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
@@ -120,8 +120,7 @@ export default function Inventory() {
                     <tr>
                       <th>Item</th>
                       <th className="num">In stock</th>
-                      <th className="num hide-sm">Sale price</th>
-                      {isOwner && <th className="num hide-sm">Cost</th>}
+                      <th className="num hide-sm">Selling price</th>
                       <th className="right">Update stock</th>
                     </tr>
                   </thead>
@@ -134,6 +133,7 @@ export default function Inventory() {
                             <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
                               {i.dept ? <span className={`dot ${i.dept}`} style={{ width: 8, height: 8, borderRadius: 9, flex: 'none' }} title={deptName(i.dept)} /> : <span className="dot" style={{ width: 8, height: 8, borderRadius: 9, background: 'var(--line-strong)', flex: 'none' }} title="Shared" />}
                               <div>
+                                {i.brand && <div className="tiny faint" style={{ fontWeight: 550, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{i.brand}</div>}
                                 <div className="primary">{i.name}</div>
                                 <div className="tiny faint">{[i.category, i.sku].filter(Boolean).join(' · ') || deptName(i.dept)}</div>
                               </div>
@@ -144,7 +144,6 @@ export default function Inventory() {
                             {isLow && <span className="badge bad" style={{ marginTop: 2 }}><IconAlert /> {Number(i.stock_qty) <= 0 ? 'Out' : 'Low'}</span>}
                           </td>
                           <td className="num hide-sm">{Number(i.sale_price) ? money(i.sale_price) : '—'}</td>
-                          {isOwner && <td className="num hide-sm muted">{money(i.cost_price)}</td>}
                           <td className="right">
                             <div className="row" style={{ gap: 4, justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
                               <button className="btn btn-sm" onClick={() => setMoving({ item: i, kind: 'purchase' })} title="Stock in"><IconArrowUp /><span className="hide-sm">In</span></button>
@@ -172,7 +171,6 @@ export default function Inventory() {
 function MoveModal({ item, kind, onClose, onSaved }: { item: InventoryItem; kind: MoveKind; onClose: () => void; onSaved: () => void }) {
   const toast = useToast()
   const [amount, setAmount] = useState('')
-  const [cost, setCost] = useState(item.cost_price?.toString() ?? '')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const title = kind === 'purchase' ? 'Stock in' : kind === 'used' ? 'Used in clinic' : 'Correct stock count'
@@ -188,7 +186,6 @@ function MoveModal({ item, kind, onClose, onSaved }: { item: InventoryItem; kind
       item_id: item.id,
       kind,
       qty: delta,
-      unit_cost: kind === 'purchase' && cost !== '' ? Number(cost) : null,
       note: note.trim() || (kind === 'adjust' ? `Count corrected to ${n}` : null),
     })
     setBusy(false)
@@ -213,14 +210,9 @@ function MoveModal({ item, kind, onClose, onSaved }: { item: InventoryItem; kind
           )}
         </div>
         <div className="form-grid">
-          <Field label={kind === 'adjust' ? `Actual count on shelf (${item.unit})` : `Quantity (${item.unit})`} className={kind === 'purchase' ? 'col-3' : 'col-6'}>
+          <Field label={kind === 'adjust' ? `Actual count on shelf (${item.unit})` : `Quantity (${item.unit})`} className="col-6">
             <input className="input num" type="number" min={0} step="any" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
           </Field>
-          {kind === 'purchase' && (
-            <Field label="Cost per unit (₹)" hint="optional" className="col-3">
-              <input className="input num" type="number" min={0} step="any" value={cost} onChange={(e) => setCost(e.target.value)} />
-            </Field>
-          )}
           <Field label="Note" hint={kind === 'purchase' ? 'supplier, bill no.' : kind === 'used' ? 'procedure or reason' : 'reason'} className="col-6">
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
@@ -234,19 +226,20 @@ function ItemModal({ item, onClose, onSaved, onAdjust }: { item: InventoryItem |
   const toast = useToast()
   const [f, setF] = useState({
     dept: (item ? item.dept ?? 'shared' : 'derma') as Dept | 'shared',
-    name: item?.name ?? '', category: item?.category ?? '', unit: item?.unit ?? 'pcs', sku: item?.sku ?? '',
-    cost_price: item?.cost_price?.toString() ?? '', sale_price: item?.sale_price?.toString() ?? '',
+    brand: item?.brand ?? '', name: item?.name ?? '', category: item?.category ?? '', unit: item?.unit ?? '', sku: item?.sku ?? '',
+    sale_price: item?.sale_price?.toString() ?? '',
     reorder_level: item?.reorder_level?.toString() ?? '5', opening: '',
   })
   const [busy, setBusy] = useState(false)
 
   async function save() {
-    if (!f.name.trim()) return toast('Item name is required', true)
+    if (!f.name.trim()) return toast('Enter the product name', true)
+    if (!f.unit.trim()) return toast('Enter the unit, e.g. tube, bottle, ml', true)
     setBusy(true)
     const payload = {
       dept: f.dept === 'shared' ? null : f.dept,
-      name: f.name.trim(), category: f.category.trim() || null, unit: f.unit.trim() || 'pcs', sku: f.sku.trim() || null,
-      cost_price: Number(f.cost_price) || 0, sale_price: Number(f.sale_price) || 0, reorder_level: Number(f.reorder_level) || 0,
+      brand: f.brand.trim() || null, name: f.name.trim(), category: f.category.trim() || null, unit: f.unit.trim(), sku: f.sku.trim() || null,
+      sale_price: Number(f.sale_price) || 0, reorder_level: Number(f.reorder_level) || 0,
     }
     try {
       if (item) {
@@ -256,7 +249,7 @@ function ItemModal({ item, onClose, onSaved, onAdjust }: { item: InventoryItem |
         const { data, error } = await supabase.from('inventory_items').insert(payload).select('id').single()
         if (error) throw error
         if (Number(f.opening) > 0) {
-          const { error: e2 } = await supabase.from('stock_movements').insert({ item_id: data.id, kind: 'opening', qty: Number(f.opening), unit_cost: payload.cost_price })
+          const { error: e2 } = await supabase.from('stock_movements').insert({ item_id: data.id, kind: 'opening', qty: Number(f.opening) })
           if (e2) throw e2
         }
       }
@@ -299,14 +292,14 @@ function ItemModal({ item, onClose, onSaved, onAdjust }: { item: InventoryItem |
             <button type="button" className={f.dept === 'shared' ? 'on' : ''} onClick={() => setF({ ...f, dept: 'shared' })}>Both</button>
           </div>
         </div>
-        <Field label="Item name" className="col-4"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Sunscreen SPF 50, Zirconia cap" autoFocus /></Field>
-        <Field label="Unit" className="col-2"><input className="input" list="units" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /><datalist id="units">{['pcs', 'tube', 'bottle', 'box', 'strip', 'vial', 'ml', 'g', 'pack'].map((u) => <option key={u} value={u} />)}</datalist></Field>
+        <Field label="Brand" hint="optional" className="col-3"><input className="input" value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} placeholder="e.g. Cetaphil, Colgate" autoFocus={!item} /></Field>
+        <Field label="Product name" className="col-3"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Sunscreen SPF 50" /></Field>
+        <Field label="Unit" className="col-2"><input className="input" list="units" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} placeholder="tube, ml…" /><datalist id="units">{['tube', 'bottle', 'box', 'strip', 'vial', 'ml', 'g', 'pack', 'sachet', 'piece'].map((u) => <option key={u} value={u} />)}</datalist></Field>
+        <Field label="Selling price (₹)" hint="0 if not sold" className="col-2"><input className="input num" type="number" min={0} step="any" value={f.sale_price} onChange={(e) => setF({ ...f, sale_price: e.target.value })} /></Field>
+        <Field label="Reorder at" className="col-2"><input className="input num" type="number" min={0} step="any" value={f.reorder_level} onChange={(e) => setF({ ...f, reorder_level: e.target.value })} /></Field>
         <Field label="Category" hint="optional" className="col-3"><input className="input" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} placeholder="e.g. Creams, Consumables" /></Field>
         <Field label="SKU / batch" hint="optional" className="col-3"><input className="input" value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
-        <Field label="Cost price (₹)" className="col-2"><input className="input num" type="number" min={0} step="any" value={f.cost_price} onChange={(e) => setF({ ...f, cost_price: e.target.value })} /></Field>
-        <Field label="Sale price (₹)" hint="0 if not sold" className="col-2"><input className="input num" type="number" min={0} step="any" value={f.sale_price} onChange={(e) => setF({ ...f, sale_price: e.target.value })} /></Field>
-        <Field label="Reorder at" className="col-2"><input className="input num" type="number" min={0} step="any" value={f.reorder_level} onChange={(e) => setF({ ...f, reorder_level: e.target.value })} /></Field>
-        {!item && <Field label={`Opening stock (${f.unit || 'pcs'})`} className="col-6"><input className="input num" type="number" min={0} step="any" value={f.opening} onChange={(e) => setF({ ...f, opening: e.target.value })} placeholder="How many are on the shelf now" /></Field>}
+        {!item && <Field label={`Opening stock${f.unit.trim() ? ` (${f.unit.trim()})` : ''}`} className="col-6"><input className="input num" type="number" min={0} step="any" value={f.opening} onChange={(e) => setF({ ...f, opening: e.target.value })} placeholder="How many are on the shelf now" /></Field>}
       </div>
     </Modal>
   )

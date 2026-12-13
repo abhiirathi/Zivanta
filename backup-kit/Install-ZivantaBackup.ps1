@@ -2,7 +2,7 @@
   Zivanta backup installer
   - asks where to save backups (any drive or folder)
   - asks for the Zivanta login and checks it works
-  - schedules a backup every day (and catches up if the PC was off at that time)
+  - schedules a backup every day at 7:00 PM (and catches up if the PC was off at that time)
   - takes the first backup straight away
   Run it by double-clicking "Install Zivanta Backup.bat".
 #>
@@ -53,11 +53,9 @@ try {
 }
 $plain = $null
 
-# 3. Time and retention
-$time = Read-Host 'Daily backup time, 24-hour HH:mm [21:00]'
-if ([string]::IsNullOrWhiteSpace($time)) { $time = '21:00' }
-$keepDays = Read-Host 'Keep backups for how many days? 0 = keep forever [90]'
-if ([string]::IsNullOrWhiteSpace($keepDays)) { $keepDays = '90' }
+# 3. Fixed schedule: every day at 7:00 PM, keep 90 days (no questions)
+$time = '19:00'
+$keepDays = '90'
 
 # 4. Install script + config (password encrypted for this Windows user only)
 $installDir = Join-Path $env:LOCALAPPDATA 'ZivantaBackup'
