@@ -200,7 +200,7 @@ create trigger visits_bi before insert on public.visits
   for each row execute function public.visits_before_insert();
 
 create or replace function public.visits_before_update()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   -- slip number and department are fixed once issued
   new.slip_no := old.slip_no;
@@ -213,6 +213,7 @@ end $$;
 create trigger visits_bu before update on public.visits
   for each row execute function public.visits_before_update();
 
+-- @@SPLIT@@
 -- Line items on a visit: services done or products sold
 create table public.visit_items (
   id uuid primary key default gen_random_uuid(),
@@ -292,14 +293,14 @@ create trigger visit_items_aiud after insert or delete on public.visit_items
 
 -- line items are insert/delete only (edit = remove + add again)
 create or replace function public.block_update()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   raise exception 'Line items cannot be edited; remove and add again';
 end $$;
 create trigger visit_items_no_update before update on public.visit_items
   for each row execute function public.block_update();
 create or replace function public.stock_movements_guard()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   -- only allow the FK "on delete set null" of visit_id
   if new.visit_id is null and old.visit_id is not null
@@ -312,7 +313,7 @@ create trigger stock_movements_no_update before update on public.stock_movements
   for each row execute function public.stock_movements_guard();
 
 create or replace function public.touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at := now(); return new; end $$;
 create trigger services_touch before update on public.services for each row execute function public.touch_updated_at();
 create trigger inventory_touch before update on public.inventory_items for each row execute function public.touch_updated_at();
